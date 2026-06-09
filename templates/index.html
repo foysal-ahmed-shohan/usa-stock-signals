@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>USA Stock Signals — Real-time Market Dashboard</title>
+  <meta name="description" content="Live US stock dashboard with technical signals: trending stocks, likely gainers, and shortable losers." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: { extend: {
+        colors: {
+          bg: "#0a0e17", surface: "#121829", surface2: "#1a2236",
+          border: "#243049", up: "#16c784", down: "#ea3943",
+          accent: "#3b82f6", muted: "#8b98b5", heading: "#e8eefc",
+        },
+        fontFamily: { sans: ["Inter", "system-ui", "sans-serif"], mono: ["JetBrains Mono", "monospace"] },
+      }},
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="bg-bg text-heading font-sans antialiased min-h-screen">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 backdrop-blur bg-bg/80 border-b border-border">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-accent to-up grid place-items-center font-bold text-white">📈</div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold leading-none">USA Stock Signals</h1>
+          <p class="text-[11px] text-muted font-mono mt-0.5">Real-time technical dashboard</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <div id="marketStatus" class="hidden sm:flex items-center gap-2 text-xs font-mono text-muted">
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-muted animate-pulse"></span>
+          <span id="statusText">Loading…</span>
+        </div>
+        <button id="refreshBtn" class="text-xs font-mono px-3 py-2 rounded-lg border border-border hover:border-accent hover:text-accent transition flex items-center gap-2">
+          <span id="refreshIcon">↻</span> Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Disclaimer -->
+    <div class="text-[11px] text-muted bg-surface/60 border border-border rounded-lg px-3 py-2 flex items-start gap-2">
+      <span>⚠️</span>
+      <span>Signals are computed from technical indicators (RSI, moving averages, momentum, volume) and are <b class="text-heading">not financial advice or guaranteed predictions</b>. Data via Yahoo Finance may be delayed ~15 min. Trade at your own risk.</span>
+    </div>
+
+    <!-- Summary cards -->
+    <section id="summaryCards" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></section>
+
+    <!-- Daily report -->
+    <section class="bg-surface border border-border rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-bold text-sm uppercase tracking-wide text-muted">Today's Market Report</h2>
+        <span id="reportTime" class="text-[11px] font-mono text-muted"></span>
+      </div>
+      <div id="report" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm"></div>
+    </section>
+
+    <!-- Controls -->
+    <section class="flex flex-col sm:flex-row sm:items-center gap-3">
+      <div class="relative flex-1">
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted">🔎</span>
+        <input id="search" type="text" placeholder="Search ticker or company…"
+          class="w-full bg-surface border border-border rounded-xl pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:border-accent transition" />
+      </div>
+      <div id="filters" class="flex flex-wrap gap-2"></div>
+    </section>
+
+    <!-- Table -->
+    <section class="bg-surface border border-border rounded-2xl overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-muted text-[11px] uppercase tracking-wide border-b border-border bg-surface2/50">
+            <tr>
+              <th class="text-left font-semibold px-4 py-3" data-sort="symbol">Stock</th>
+              <th class="text-right font-semibold px-4 py-3" data-sort="price">Price</th>
+              <th class="text-right font-semibold px-4 py-3" data-sort="changePct">24h</th>
+              <th class="text-right font-semibold px-4 py-3 hidden md:table-cell" data-sort="rsi">RSI</th>
+              <th class="text-right font-semibold px-4 py-3 hidden lg:table-cell" data-sort="momentum">Momentum</th>
+              <th class="text-center font-semibold px-4 py-3 hidden sm:table-cell">Trend</th>
+              <th class="text-right font-semibold px-4 py-3" data-sort="score">Signal</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="emptyState" class="hidden text-center py-16 text-muted">
+        <div class="text-3xl mb-2">🔍</div>
+        <p>No stocks match your filters.</p>
+      </div>
+      <div id="errorState" class="hidden text-center py-16 text-down">
+        <div class="text-3xl mb-2">⚠️</div>
+        <p id="errorMsg">Couldn't load market data.</p>
+        <button onclick="window.App.load(true)" class="mt-3 text-xs font-mono px-3 py-2 rounded-lg border border-down/40 hover:bg-down/10 transition">Retry</button>
+      </div>
+    </section>
+
+    <p class="text-center text-[11px] text-muted font-mono pb-4">
+      Tracking <span id="trackCount">—</span> US stocks · auto-refreshes every 60s ·
+      built with FastAPI + yfinance
+    </p>
+  </main>
+
+  <!-- Detail modal -->
+  <div id="modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-surface border border-border w-full sm:max-w-2xl sm:rounded-2xl rounded-t-2xl max-h-[90vh] overflow-y-auto">
+      <div class="sticky top-0 bg-surface border-b border-border px-5 py-4 flex items-center justify-between">
+        <div id="modalTitle" class="font-bold"></div>
+        <button onclick="window.App.closeModal()" class="text-muted hover:text-heading text-xl leading-none">✕</button>
+      </div>
+      <div id="modalBody" class="p-5 space-y-5"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
